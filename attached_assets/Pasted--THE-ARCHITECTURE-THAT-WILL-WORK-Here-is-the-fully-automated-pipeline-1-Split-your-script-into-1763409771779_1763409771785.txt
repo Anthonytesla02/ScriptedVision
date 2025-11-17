@@ -1,0 +1,130 @@
+✅ THE ARCHITECTURE THAT WILL WORK
+
+Here is the fully automated pipeline:
+
+(1) Split your script into sentences
+
+· Use python nltk or simple .split(".")
+· Each sentence becomes one frame
+
+(2) For each sentence: generate ONE image
+
+Prompt example:
+
+"Minimal sketch-style illustration of {sentence}, white lines on black background."
+
+Key principle: Gemini only generates the visual - NO text, NO layout instructions.
+
+(3) 🔄 NEW: AUTOMATIC TEXT SNIPPET EXTRACTION (Hybrid Approach)
+
+This replaces manual snippet writing completely:
+
+How it works automatically:
+
+1. Takes the full sentence from your script
+2. Extracts first clause (before any commas or semicolons)
+3. Removes filler words (the, a, an, and, or, but, etc.)
+4. Keeps 4-6 key words for optimal readability
+5. Has fallback - if extraction fails, uses first 4 words
+
+Example automation:
+
+· Input: "Although it was raining heavily, the children decided to play outside in the park"
+· Auto-output: "Although It Was Raining Heavily"
+· Input: "The cat jumped from the balcony onto the chandelier."
+· Auto-output: "Cat Jumped Balcony Onto Chandelier"
+
+Zero manual intervention - happens programmatically for every sentence.
+
+(4) Programmatically create the final frame
+
+· Blank 1080×1920 canvas
+· Paste generated image on left/right
+· Render AUTO-EXTRACTED text snippet on the other side
+· Uses Pillow (Python library)
+
+(5) Merge all frames into video
+
+```bash
+ffmpeg -framerate 1 -i frame_%03d.png -vf scale=1080:1920 final_video.mp4
+```
+
+(6) Generate audio using ElevenLabs
+
+```bash
+ffmpeg -i final_video.mp4 -i audio.mp3 -c:v copy -c:a aac output_with_audio.mp4
+```
+
+---
+
+🔧 HOW TO AUTOMATE IT (Updated Pipeline)
+
+STEP 1 — Split script
+
+```python
+sentences = nltk.sent_tokenize(script)
+```
+
+STEP 2 — Generate images with Gemini API
+
+```python
+prompt = "Minimal doodle-style sketch representing: '{sentence}'. White lines on black background."
+# No text inside image, no layout instructions
+```
+
+STEP 3 — 🆕 AUTO-EXTRACT TEXT SNIPPETS & CREATE FRAMES
+
+```python
+def auto_snippet(sentence):
+    # Extract first clause before any commas/semicolons
+    first_part = sentence.split(',')[0].split(';')[0]
+    
+    # Remove common filler words, keep meaningful words
+    filler_words = {'the', 'a', 'an', 'and', 'or', 'but', 'in', 'on', 'at', 'to', 'for', 'of', 'with', 'by'}
+    words = [w for w in first_part.split() if w.lower() not in filler_words and len(w) > 2]
+    
+    # Take 4-6 key words
+    snippet = ' '.join(words[:6])
+    
+    # Fallback: use first 4 words if extraction fails
+    if len(snippet) < 3:
+        snippet = ' '.join(sentence.split()[:4])
+    
+    return snippet
+
+def make_frame(image_path, sentence, index):
+    # Auto-extract the snippet
+    text_snippet = auto_snippet(sentence)
+    
+    # Create layout (your existing code)
+    base = Image.new("RGB", (1080,1920), (0,0,0))
+    img = Image.open(image_path).resize((540,1920))
+    
+    # Alternate sides for visual interest
+    if index % 2 == 0:
+        base.paste(img, (0,0))
+        text_x = 550
+    else:
+        base.paste(img, (540,0))
+        text_x = 30
+    
+    # Add auto-extracted text
+    draw = ImageDraw.Draw(base)
+    font = ImageFont.truetype("arial.ttf", 80)
+    draw.multiline_text((text_x, 200), text_snippet, fill=(255,255,255), font=font)
+    
+    base.save(f"frame_{index:03}.png")
+```
+
+STEP 4 — Combine frames into video
+
+```bash
+ffmpeg -framerate 1 -i frame_%03d.png -vf fps=24 video.mp4
+```
+
+STEP 5 — Add ElevenLabs audio
+
+```bash
+ffmpeg -i video.mp4 -i audio.mp3 -map 0:v -map 1:a -shortest final.mp4
+```
+
